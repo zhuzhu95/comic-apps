@@ -82,4 +82,6 @@ tag 必须以 `v` 开头，workflow 才会触发。
 
 有这些产物就说明自动更新链路通了，旧版本客户端下次启动时会自动检测到新版本并提示更新。
 
-也可在 GitHub Actions 页面手动触发 `release` workflow（workflow_dispatch）。
+## CI 构建时间
+
+workflow 已配置缓存（`swatinem/rust-cache` 缓存 Rust 依赖与编译产物、setup-node 缓存 npm）。首次（或 `Cargo.lock` 变动后）构建较慢属正常，之后的发版构建会从约 30 分钟降到 10 分钟左右。如果缓存疑似损坏导致构建异常，可到仓库 **Settings → Actions → Caches** 删除缓存后重新触发。

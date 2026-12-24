@@ -3,7 +3,6 @@ name: release
 on:
   push:
     tags: ["v*"]
-  workflow_dispatch:
 
 permissions:
   contents: write
@@ -17,8 +16,14 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+          cache: npm
 
       - uses: dtolnay/rust-toolchain@stable
+
+      # 缓存 cargo 依赖与编译产物，大幅缩短构建时间（关键优化）
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
 
       - name: 安装前端依赖
         run: npm ci
