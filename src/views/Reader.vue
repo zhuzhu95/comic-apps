@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { invoke } from "@tauri-apps/api/core";
 import { convertFileSrc } from "@tauri-apps/api/core";
@@ -17,6 +17,29 @@ const mode = ref("paged"); // paged | scroll
 const direction = ref(localStorage.getItem("readDirection") || "ltr"); // ltr | rtl
 const spread = ref(localStorage.getItem("pageSpread") || "single"); // single | double
 const showToolbar = ref(true);
+
+// ---------- 双页间距 ----------
+const spreadGapPct = ref(Number(localStorage.getItem("spreadGap") || 0));
+const pagedRef = ref(null);
+const containerW = ref(0);
+const containerH = ref(0);
+const pageAspects = ref({}); // 页码 -> 宽高比
+
+watch(spreadGapPct, (v) => localStorage.setItem("spreadGap", String(v)));
+
+function onImgLoad(index, e) {
+  const img = e.target;
+  if (img.naturalHeight) {
+    pageAspects.value[index] = img.naturalWidth / img.naturalHeight;
+  }
+}
+
+function measureContainer() {
+  const el = pagedRef.value;
+  if (!el) return;
+  containerW.value = el.clientWidth;
+  containerH.value = el.clientHeight;
+}
 
 function pageUrl(index) {
   return convertFileSrc(pages.value[index], "img");
@@ -39,10 +62,13 @@ onMounted(async () => {
     loading.value = false;
   }
   window.addEventListener("keydown", onKey);
+  window.addEventListener("resize", measureContainer);
+  nextTick(measureContainer);
 });
 
 onBeforeUnmount(() => {
   window.removeEventListener("keydown", onKey);
+  window.removeEventListener("resize", measureContainer);
   flushProgress();
 });
 
@@ -88,6 +114,33 @@ const spreadPages = computed(() => {
   }
   return hasNext ? [currentPage.value, next] : [currentPage.value];
 });
+
+// 双页布局：高度撑满容器，宽度按图片宽高比计算
+const pageLayouts = computed(() => {
+  const idxs = spreadPages.value;
+  const H = containerH.value;
+  const W = containerW.value;
+  if (!H || !W) return idxs.map((i) => ({ i, width: null }));
+  let ws = idxs.map((i) => {
+    const a = pageAspects.value[i];
+    return a ? H * a : H * 0.7; // 图片未加载完时的近似值
+  });
+  const sum = ws.reduce((s, w) => s + w, 0);
+  if (sum > W) {
+    const s = W / sum;
+    ws = ws.map((w) => w * s);
+  }
+  return idxs.map((i, k) => ({ i, width: Math.floor(ws[k]) }));
+});
+
+// 最大间距：两页之外的剩余空间（滑到最大时两页贴齐两边）
+const maxGap = computed(() => {
+  if (pageLayouts.value.length < 2 || !containerW.value) return 0;
+  const sum = pageLayouts.value.reduce((s, p) => s + (p.width || 0), 0);
+  return Math.max(0, containerW.value - sum);
+});
+
+const spreadGapPx = computed(() => Math.round((maxGap.value * spreadGapPct.value) / 100));
 
 const pageInfoText = computed(() => {
   if (
@@ -166,6 +219,9 @@ watch(mode, async (m) => {
   if (el) onScrollContainer(el);
 });
 
+// 模式/双页/工具条变化后重新测量容器尺寸
+watch([mode, spread, showToolbar], () => nextTick(measureContainer));
+
 function toggleDirection() {
   direction.value = direction.value === "ltr" ? "rtl" : "ltr";
   localStorage.setItem("readDirection", direction.value);
@@ -191,6 +247,10 @@ function back() {
         <button v-if="mode === 'paged'" @click="toggleSpread()">
           {{ spread === "double" ? "双页模式" : "单页模式" }}
         </button>
+        <div v-if="mode === 'paged' && spread === 'double'" class="gap-slider">
+          <span>间距</span>
+          <input type="range" min="0" max="100" v-model.number="spreadGapPct" />
+        </div>
         <button v-if="mode === 'paged'" @click="toggleDirection()">
           {{ direction === "rtl" ? "日漫模式（右→左）" : "普通模式（左→右）" }}
         </button>
@@ -200,9 +260,20 @@ function back() {
       </div>
 
       <!-- 翻页模式 -->
-      <div v-if="mode === 'paged'" class="paged">
-        <div v-for="i in spreadPages" :key="i" class="page-slot">
-          <img :src="pageUrl(i)" alt="page" draggable="false" />
+      <div
+        v-if="mode === 'paged'"
+        class="paged"
+        ref="pagedRef"
+        :style="{ gap: spreadGapPx + 'px' }"
+      >
+        <div v-for="p in pageLayouts" :key="p.i" class="page-slot">
+          <img
+            :src="pageUrl(p.i)"
+            :style="p.width ? { width: p.width + 'px' } : {}"
+            alt="page"
+            draggable="false"
+            @load="onImgLoad(p.i, $event)"
+          />
         </div>
       </div>
 
@@ -271,22 +342,34 @@ function back() {
   flex: 1;
   min-height: 0;
   display: flex;
-  align-items: stretch;
+  align-items: center;
   justify-content: center;
 }
 
 .page-slot {
-  flex: 1;
-  min-width: 0;
+  height: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
 .page-slot img {
-  max-width: 100%;
   max-height: 100%;
   object-fit: contain;
+}
+
+.gap-slider {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #aaa;
+  font-size: 0.9em;
+  white-space: nowrap;
+}
+
+.gap-slider input[type="range"] {
+  width: 120px;
+  accent-color: #6a6a8a;
 }
 
 .scroll-container {

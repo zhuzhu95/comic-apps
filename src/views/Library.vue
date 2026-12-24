@@ -102,10 +102,13 @@ function openReader(comic) {
           :title="comic.name"
           @click="openReader(comic)"
         >
-          <img v-if="coverUrl(comic)" :src="coverUrl(comic)" :alt="comic.name" loading="lazy" />
-          <div v-else class="no-cover">无封面</div>
-          <span v-if="progressText(comic)" class="badge">{{ progressText(comic) }}</span>
-          <button class="delete" title="删除" @click.stop="onDelete(comic)">×</button>
+          <div class="cover">
+            <img v-if="coverUrl(comic)" :src="coverUrl(comic)" :alt="comic.name" loading="lazy" />
+            <div v-else class="no-cover">无封面</div>
+            <span v-if="progressText(comic)" class="badge">{{ progressText(comic) }}</span>
+            <button class="delete" title="删除" @click.stop="onDelete(comic)">×</button>
+          </div>
+          <div class="name">{{ comic.name }}</div>
         </div>
         <div v-if="!store.comics.length" class="hint">没有找到漫画，点击「导入」或「扫描」</div>
       </div>
@@ -201,30 +204,45 @@ function openReader(comic) {
   overflow-y: auto;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-auto-rows: max-content;
   gap: 14px;
   padding: 14px;
   align-content: start;
 }
 
 .card {
+  cursor: pointer;
+  min-width: 0;
+}
+
+.cover {
   position: relative;
   aspect-ratio: 3 / 4;
   border-radius: 8px;
   overflow: hidden;
   background: #26262d;
-  cursor: pointer;
   border: 1px solid #2e2e38;
 }
 
-.card:hover {
+.card:hover .cover {
   border-color: #6a6a8a;
 }
 
-.card img {
+.cover img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
+}
+
+.card .name {
+  margin-top: 6px;
+  font-size: 0.9em;
+  color: #ccc;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .no-cover {
